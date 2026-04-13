@@ -30,6 +30,6 @@ func RequireAuth(c fiber.Ctx) error {
 		})
 	}
 
-	c.Locals("user_id", claims.UserID)
+	c.Locals("userID", claims.UserID)
 	return c.Next()
 }
