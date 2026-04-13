@@ -6,16 +6,13 @@ import (
 )
 
 type User struct {
-	UserID      int        `json:"userId"`
-	Username    string     `json:"username"`
-	DisplayName *string    `json:"displayName"`
-	Email       *string    `json:"email"`
-	Password    *string    `json:"-"`
-	AvatarURL   *string    `json:"avatarUrl"`
-	IsGuest     bool       `json:"isGuest"`
-	GuestID     *uuid.UUID `json:"guestId"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt"`
+	UserID    int       `json:"userId"`
+	Username  string    `json:"username"`
+	Email     *string   `json:"email"`
+	Password  *string   `json:"-"`
+	AvatarURL *string   `json:"avatarUrl"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 type SignupRequest struct {
@@ -44,4 +41,40 @@ type CreateRoomRequest struct {
 	Name       string `json:"name" validate:"required,min=3"`
 	Password   string `json:"password,omitempty"`
 	MaxPlayers int    `json:"maxPlayers" validate:"required,min=2,max=8"`
+}
+
+type Board struct {
+	ID           uuid.UUID `json:"id"`
+	UserID       int       `json:"userId"`
+	Name         string    `json:"name"`
+	Description  *string   `json:"description,omitempty"`
+	ThumbnailURL *string   `json:"thumbnailUrl,omitempty"`
+	IsPublic     bool      `json:"isPublic"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+type BoardElement struct {
+	ID          int64          `json:"id"`
+	BoardID     uuid.UUID      `json:"boardId"`
+	ElementType string         `json:"elementType"`
+	ElementData map[string]any `json:"elementData"`
+	LayerIndex  int            `json:"layerIndex"`
+	CreatedAt   time.Time      `json:"createdAt"`
+}
+
+type CreateBoardRequest struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	IsPublic    bool   `json:"isPublic"`
+}
+
+type UpdateBoardRequest struct {
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	IsPublic    bool   `json:"isPublic,omitempty"`
+}
+
+type SaveElementRequest struct {
+	Elements []BoardElement `json:"elements"`
 }
