@@ -84,13 +84,31 @@ CREATE TABLE IF NOT EXISTS room_messages (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- 10. INDEXES
-CREATE INDEX idx_users_email ON users(email) WHERE email IS NOT NULL;
-CREATE INDEX idx_rooms_active ON rooms(is_active);
-CREATE INDEX idx_drawing_actions_room ON drawing_actions(room_id);
-CREATE INDEX idx_room_players_last_seen ON room_players(last_seen);
-CREATE INDEX idx_room_messages_room ON room_messages(room_id);
+CREATE TABLE IF NOT EXISTS boards (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL DEFAULT 'Untitled',
+    thumbnail_url TEXT,
+    is_public BOOLEAN DEFAULT false,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
 
--- 11. ATTACH TRIGGERS (Auto-update dates)
-CREATE TRIGGER update_users_modtime BEFORE UPDATE ON users FOR EACH ROW EXECUTE PROCEDURE update_updated_at_column();
-CREATE TRIGGER update_rooms_modtime BEFORE UPDATE ON rooms FOR EACH ROW EXECUTE PROCEDURE update_updated_at_column();
+CREATE TABLE IF NOT EXISTS board_elements (
+    id BIGSERIAL PRIMARY KEY,
+    board_id UUID NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    element_type VARCHAR(20) NOT NULL, 
+    element_data JSONB NOT NULL,
+    layer_index INTEGER DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+
+-- 10. INDEXES
+CREATE INDEX IF NOT EXISTS idx_boards_user ON boards(user_id);
+CREATE INDEX IF NOT EXISTS idx_board_elements_board ON board_elements(board_id);
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_rooms_active ON rooms(is_active);
+CREATE INDEX IF NOT EXISTS idx_drawing_actions_room ON drawing_actions(room_id);
+CREATE INDEX IF NOT EXISTS idx_room_players_last_seen ON room_players(last_seen);
+CREATE INDEX IF NOT EXISTS idx_room_messages_room ON room_messages(room_id);
