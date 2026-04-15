@@ -14,12 +14,9 @@ $$ language 'plpgsql';
 CREATE TABLE IF NOT EXISTS users (
     user_id SERIAL PRIMARY KEY,
     username VARCHAR(50) NOT NULL,
-    display_name VARCHAR(50),
     email VARCHAR(255) UNIQUE,
     password VARCHAR(255),
     avatar_url TEXT,
-    is_guest BOOLEAN DEFAULT false,
-    guest_id UUID,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
