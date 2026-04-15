@@ -78,3 +78,13 @@ type UpdateBoardRequest struct {
 type SaveElementRequest struct {
 	Elements []BoardElement `json:"elements"`
 }
+
+type SaveElementsRequest struct {
+	Elements []BoardElementData `json:"elements"`
+}
+
+type BoardElementData struct {
+	ElementType string         `json:"elementType"`
+	ElementData map[string]any `json:"elementData"`
+	LayerIndex  int            `json:"layerIndex"`
+}
