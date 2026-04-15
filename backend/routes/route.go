@@ -4,6 +4,7 @@ import (
 	"backend/handlers"
 	"backend/middleware"
 
+	fiberws "github.com/gofiber/contrib/v3/websocket"
 	"github.com/gofiber/fiber/v3"
 )
 
@@ -26,4 +27,12 @@ func Setup(app *fiber.App) {
 	board.Get("/list", handlers.ListBoards)
 	board.Patch("/:id", handlers.UpdateBoard)
 	board.Delete("/:id", handlers.DeleteBoard)
+	board.Get("/:id", handlers.GetBoard)
+	board.Post("/:id/elements", handlers.SaveBoardElements)
+	board.Get("/:id/elements", handlers.GetBoardElements)
+
+	// WebSocket route
+	app.Get("/board/:id/ws", middleware.RequireAuth, handlers.WSUpgrade, fiberws.New(handlers.WSHandler, fiberws.Config{
+		Origins: []string{"http://localhost:3000"},
+	}))
 }
