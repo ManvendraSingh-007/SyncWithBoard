@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useRouter } from "next/navigation";
 
 type Board = {
   id: string;
@@ -14,6 +15,12 @@ type Board = {
 };
 
 type ModalMode = "create" | "edit" | "delete" | null;
+
+const formatDate = (value?: string): string => {
+  if (!value) return "Just now";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Just now" : date.toLocaleString();
+};
 
 export default function DashboardCreatePage() {
   const [boards, setBoards] = useState<Board[]>([]);
@@ -29,71 +36,102 @@ export default function DashboardCreatePage() {
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const selectedBoard = useMemo(() => {
-    return boards.find((board) => board.id === selectedBoardId) ?? null;
-  }, [boards, selectedBoardId]);
+  const router = useRouter();
 
-  useEffect(() => {
-    let active = true;
+  const selectedBoard = useMemo(
+    () => boards.find((b) => b.id === selectedBoardId) ?? null,
+    [boards, selectedBoardId]
+  );
 
-    async function loadBoards() {
-      try {
-        setBoardsError("");
-        const response = await apiFetch("/board/list");
-        const data = await response.json().catch(() => null);
+  const loadBoards = useCallback(async (signal: AbortSignal) => {
+    try {
+      setBoardsError("");
+      const response = await apiFetch("/board/list", {
+        signal,
+        headers: { "Cache-Control": "no-cache" },
+      });
+      const data = await response.json().catch(() => null);
+      if (signal.aborted) return;
 
-        if (!active) return;
-
-        if (!response.ok) {
-          setBoardsError(data?.error ?? "Unable to load boards");
-          return;
-        }
-
-        const nextBoards: Board[] = Array.isArray(data?.boards) ? data.boards : [];
-        setBoards(nextBoards);
-        setSelectedBoardId(nextBoards[0]?.id ?? null);
-      } catch {
-        if (active) setBoardsError("Unable to load boards");
-      } finally {
-        if (active) setIsLoadingBoards(false);
+      if (!response.ok) {
+        setBoardsError(data?.error ?? "Unable to load boards");
+        return;
       }
-    }
 
-    loadBoards();
-    return () => {
-      active = false;
-    };
+      const nextBoards: Board[] = Array.isArray(data?.boards) ? data.boards : [];
+      setBoards(nextBoards);
+      setSelectedBoardId((prevId) =>
+        prevId && nextBoards.some((b) => b.id === prevId)
+          ? prevId
+          : (nextBoards[0]?.id ?? null)
+      );
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      setBoardsError("Unable to load boards");
+    } finally {
+      if (!signal.aborted) setIsLoadingBoards(false);
+    }
   }, []);
 
-  function formatDate(value?: string) {
-    if (!value) return "Just now";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "Just now";
-    return date.toLocaleString();
-  }
+  useEffect(() => {
+    const controller = new AbortController();
 
-  function resetForm() {
+    setIsLoadingBoards(true);
+    loadBoards(controller.signal);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        setIsLoadingBoards(true);
+        loadBoards(controller.signal);
+      }
+    };
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setIsLoadingBoards(true);
+        loadBoards(controller.signal);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pageshow", handlePageShow);
+
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pageshow", handlePageShow);
+    };
+  }, [loadBoards]);
+
+  const resetForm = useCallback(() => {
     setName("");
     setDescription("");
     setVisibility("private");
     setSubmitError("");
-  }
+  }, []);
 
-  function openCreateModal() {
+  const openCreateModal = useCallback(() => {
     resetForm();
     setModalMode("create");
-  }
+  }, [resetForm]);
 
-  function openEditModal() {
+  const openEditModal = useCallback(() => {
     if (!selectedBoard) return;
     setName(selectedBoard.name);
     setDescription(selectedBoard.description ?? "");
     setVisibility(selectedBoard.is_public ? "public" : "private");
     setSubmitError("");
     setModalMode("edit");
-  }
+  }, [selectedBoard]);
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+  const openDeleteModal = useCallback(() => {
+    setSubmitError("");
+    setModalMode("delete");
+  }, []);
+
+  const closeModal = useCallback(() => setModalMode(null), []);
+
+  const handleCreate = useCallback(async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSubmitting(true);
     setSubmitError("");
@@ -101,11 +139,7 @@ export default function DashboardCreatePage() {
     try {
       const response = await apiFetch("/board/create", {
         method: "POST",
-        body: JSON.stringify({
-          name,
-          description,
-          isPublic: visibility === "public",
-        }),
+        body: JSON.stringify({ name, description, isPublic: visibility === "public" }),
       });
       const data = await response.json().catch(() => null);
 
@@ -123,7 +157,7 @@ export default function DashboardCreatePage() {
         updated_at: data.updated_at ?? new Date().toISOString(),
       };
 
-      setBoards((current) => [created, ...current]);
+      setBoards((prev) => [created, ...prev]);
       setSelectedBoardId(created.id);
       setModalMode(null);
       resetForm();
@@ -132,9 +166,9 @@ export default function DashboardCreatePage() {
     } finally {
       setIsSubmitting(false);
     }
-  }
+  }, [name, description, visibility, resetForm]);
 
-  async function handleUpdate(event: FormEvent<HTMLFormElement>) {
+  const handleUpdate = useCallback(async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedBoard) return;
 
@@ -144,11 +178,7 @@ export default function DashboardCreatePage() {
     try {
       const response = await apiFetch(`/board/${selectedBoard.id}`, {
         method: "PATCH",
-        body: JSON.stringify({
-          name,
-          description,
-          isPublic: visibility === "public",
-        }),
+        body: JSON.stringify({ name, description, isPublic: visibility === "public" }),
       });
       const data = await response.json().catch(() => null);
 
@@ -166,27 +196,23 @@ export default function DashboardCreatePage() {
         updated_at: data.updated_at ?? new Date().toISOString(),
       };
 
-      setBoards((current) =>
-        current.map((board) => (board.id === updated.id ? updated : board))
-      );
+      setBoards((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
       setModalMode(null);
     } catch {
       setSubmitError("Something went wrong while updating the board");
     } finally {
       setIsSubmitting(false);
     }
-  }
+  }, [selectedBoard, name, description, visibility]);
 
-  async function handleDelete() {
+  const handleDelete = useCallback(async () => {
     if (!selectedBoard) return;
 
     setIsSubmitting(true);
     setSubmitError("");
 
     try {
-      const response = await apiFetch(`/board/${selectedBoard.id}`, {
-        method: "DELETE",
-      });
+      const response = await apiFetch(`/board/${selectedBoard.id}`, { method: "DELETE" });
       const data = await response.json().catch(() => null);
 
       if (!response.ok) {
@@ -194,16 +220,22 @@ export default function DashboardCreatePage() {
         return;
       }
 
-      const nextBoards = boards.filter((board) => board.id !== selectedBoard.id);
-      setBoards(nextBoards);
-      setSelectedBoardId(nextBoards[0]?.id ?? null);
+      setBoards((prev) => {
+        const next = prev.filter((b) => b.id !== selectedBoard.id);
+        setSelectedBoardId(next[0]?.id ?? null);
+        return next;
+      });
       setModalMode(null);
     } catch {
       setSubmitError("Something went wrong while deleting the board");
     } finally {
       setIsSubmitting(false);
     }
-  }
+  }, [selectedBoard]);
+
+  const handleOpenBoard = useCallback(() => {
+    if (selectedBoard) router.push(`/whiteboard/${selectedBoard.id}`);
+  }, [selectedBoard, router]);
 
   return (
     <>
@@ -262,10 +294,11 @@ export default function DashboardCreatePage() {
                         key={board.id}
                         type="button"
                         onClick={() => setSelectedBoardId(board.id)}
-                        className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 text-left transition ${isSelected
+                        className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 text-left transition ${
+                          isSelected
                             ? "border-blue-200 bg-blue-50"
                             : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
-                          }`}
+                        }`}
                       >
                         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
                           <Plus className="h-4 w-4" />
@@ -277,7 +310,7 @@ export default function DashboardCreatePage() {
                           <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
                             <span>{board.is_public ? "Public" : "Private"}</span>
                             <span className="h-1 w-1 rounded-full bg-slate-300" />
-                            <span>{formatDate(board.updated_at ?? board.updated_at)}</span>
+                            <span>{formatDate(board.updated_at)}</span>
                           </div>
                         </div>
                       </button>
@@ -315,10 +348,7 @@ export default function DashboardCreatePage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setSubmitError("");
-                          setModalMode("delete");
-                        }}
+                        onClick={openDeleteModal}
                         className="flex cursor-pointer items-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-2 text-sm font-medium text-rose-700 transition hover:bg-rose-50"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -357,13 +387,13 @@ export default function DashboardCreatePage() {
                             <div className="border border-slate-200 bg-slate-50 p-4">
                               <p className="text-xs text-slate-500">Created</p>
                               <p className="mt-2 text-sm font-medium text-slate-900">
-                                {formatDate(selectedBoard.created_at ?? selectedBoard.created_at)}
+                                {formatDate(selectedBoard.created_at)}
                               </p>
                             </div>
                             <div className="border border-slate-200 bg-slate-50 p-4">
                               <p className="text-xs text-slate-500">Updated</p>
                               <p className="mt-2 text-sm font-medium text-slate-900">
-                                {formatDate(selectedBoard.updated_at ?? selectedBoard.updated_at)}
+                                {formatDate(selectedBoard.updated_at)}
                               </p>
                             </div>
                           </div>
@@ -398,7 +428,9 @@ export default function DashboardCreatePage() {
                         </div>
                         <button
                           type="button"
-                          className="cursor-pointer bg-blue-600 px-4 py-4 text-left text-white transition hover:bg-blue-700"
+                          onClick={handleOpenBoard}
+                          disabled={!selectedBoard}
+                          className="cursor-pointer bg-blue-600 px-4 py-4 text-left text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <p className="text-sm font-semibold">Open full board</p>
                           <p className="mt-1 text-sm text-blue-100">
@@ -426,7 +458,7 @@ export default function DashboardCreatePage() {
         </section>
       </div>
 
-      {modalMode === "create" || modalMode === "edit" ? (
+      {(modalMode === "create" || modalMode === "edit") && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 px-4 backdrop-blur-sm">
           <div className="w-full max-w-lg border border-slate-200 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.2)]">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
@@ -440,7 +472,7 @@ export default function DashboardCreatePage() {
               </div>
               <button
                 type="button"
-                onClick={() => setModalMode(null)}
+                onClick={closeModal}
                 className="cursor-pointer rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50 hover:text-slate-700"
                 aria-label="Close modal"
               >
@@ -460,7 +492,7 @@ export default function DashboardCreatePage() {
                   id="board-name"
                   type="text"
                   value={name}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(e) => setName(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-500"
                   required
                 />
@@ -473,7 +505,7 @@ export default function DashboardCreatePage() {
                 <textarea
                   id="board-description"
                   value={description}
-                  onChange={(event) => setDescription(event.target.value)}
+                  onChange={(e) => setDescription(e.target.value)}
                   className="min-h-28 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-500"
                 />
               </div>
@@ -516,16 +548,16 @@ export default function DashboardCreatePage() {
                 </div>
               </div>
 
-              {submitError ? (
+              {submitError && (
                 <div className="border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                   {submitError}
                 </div>
-              ) : null}
+              )}
 
               <div className="flex justify-end gap-3 border-t border-slate-200 pt-5">
                 <button
                   type="button"
-                  onClick={() => setModalMode(null)}
+                  onClick={closeModal}
                   className="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
                 >
                   Cancel
@@ -536,20 +568,16 @@ export default function DashboardCreatePage() {
                   className="cursor-pointer rounded-xl bg-blue-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-400"
                 >
                   {isSubmitting
-                    ? modalMode === "create"
-                      ? "Creating..."
-                      : "Saving..."
-                    : modalMode === "create"
-                      ? "Create board"
-                      : "Save changes"}
+                    ? modalMode === "create" ? "Creating..." : "Saving..."
+                    : modalMode === "create" ? "Create board" : "Save changes"}
                 </button>
               </div>
             </form>
           </div>
         </div>
-      ) : null}
+      )}
 
-      {modalMode === "delete" ? (
+      {modalMode === "delete" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 px-4 backdrop-blur-sm">
           <div className="w-full max-w-md border border-slate-200 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.2)]">
             <div className="border-b border-slate-200 px-5 py-4">
@@ -562,22 +590,20 @@ export default function DashboardCreatePage() {
             <div className="space-y-4 p-5">
               <p className="text-sm leading-7 text-slate-500">
                 This will permanently remove{" "}
-                <span className="font-medium text-slate-900">
-                  {selectedBoard?.name}
-                </span>
-                . This action cannot be undone.
+                <span className="font-medium text-slate-900">{selectedBoard?.name}</span>.
+                This action cannot be undone.
               </p>
 
-              {submitError ? (
+              {submitError && (
                 <div className="border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                   {submitError}
                 </div>
-              ) : null}
+              )}
 
               <div className="flex justify-end gap-3 border-t border-slate-200 pt-5">
                 <button
                   type="button"
-                  onClick={() => setModalMode(null)}
+                  onClick={closeModal}
                   className="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
                 >
                   Cancel
@@ -594,10 +620,7 @@ export default function DashboardCreatePage() {
             </div>
           </div>
         </div>
-      ) : null}
+      )}
     </>
   );
 }
-
-
-
