@@ -33,8 +33,8 @@ func Register(c fiber.Ctx) error {
 
 	var userID int
 	err := database.Pool.QueryRow(ctx,
-		`INSERT INTO users (username, email, password, is_guest)
-		 VALUES ($1, $2, $3, false) RETURNING user_id`,
+		`INSERT INTO users (username, email, password)
+		 VALUES ($1, $2, $3) RETURNING user_id`,
 		username, email, hashedPassword,
 	).Scan(&userID)
 
