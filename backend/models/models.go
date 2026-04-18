@@ -28,11 +28,13 @@ type LoginRequest struct {
 
 type Room struct {
 	ID           uuid.UUID `json:"id"`
+	RoomCode     string    `json:"roomCode"`
 	Name         string    `json:"name"`
 	PasswordHash *string   `json:"-"`
 	MaxPlayers   int       `json:"maxPlayers"`
 	CreatedBy    int       `json:"createdBy"`
 	IsActive     bool      `json:"isActive"`
+	ThumbnailURL *string   `json:"thumbnailUrl,omitempty"`
 	CreatedAt    time.Time `json:"createdAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
 }
