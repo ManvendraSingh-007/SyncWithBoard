@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 -- 5. ROOMS
 CREATE TABLE IF NOT EXISTS rooms (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    room_code VARCHAR(10) UNIQUE,
     name VARCHAR(100) NOT NULL,
     password_hash VARCHAR(255),
     max_players INTEGER NOT NULL CHECK (max_players BETWEEN 2 AND 8),
