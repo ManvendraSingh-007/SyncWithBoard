@@ -21,7 +21,9 @@ func main() {
 	defer database.Pool.Close()
 
 	app := fiber.New()
-	database.RunMigration("database\\migration\\000001_init.up.sql")
+	if err := database.RunMigration("database/migration/000001_init.up.sql"); err != nil {
+		log.Printf("Migration failed: %v", err)
+	}
 
 	app.Use(cors.New(cors.Config{
 		AllowOrigins: []string{
